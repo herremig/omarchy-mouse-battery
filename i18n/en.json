@@ -1,0 +1,19 @@
+{
+  "label": "%1%",
+  "tooltip": "%1: %2%",
+  "tooltip.charging": "%1: %2%, charging",
+  "popup.title": "Mouse battery",
+  "popup.charge": "Charge",
+  "popup.status": "Status",
+  "popup.updated": "Checked",
+  "status.charging": "Charging",
+  "status.discharging": "On battery",
+  "status.full": "Full",
+  "status.unknown": "Unknown",
+  "notify.low.title": "Mouse battery low",
+  "notify.low.body": "%1 is at %2%. Charge it soon.",
+  "notify.critical.title": "Mouse battery critical",
+  "notify.critical.body": "%1 is at %2%. Charge it now.",
+  "notify.full.title": "Mouse charged",
+  "notify.full.body": "%1 is fully charged."
+}
