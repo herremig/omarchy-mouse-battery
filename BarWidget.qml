@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.UPower
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -74,8 +75,37 @@ BarWidget {
     return strings.t("status.unknown")
   }
 
+  function sourceText(source) {
+    if (source === "hidpp") return strings.t("source.hidpp")
+    if (source === "hid") return strings.t("source.hid")
+    return strings.t("source.upower")
+  }
+
+  // UPower's mice as plain objects for Model.fromUpower: Bluetooth mice that
+  // report their battery through BlueZ show up only here.
+  function upowerMice() {
+    var out = []
+    var devices = UPower.devices ? UPower.devices.values : []
+    for (var i = 0; i < devices.length; i++) {
+      var d = devices[i]
+      if (!d || d.type !== UPowerDeviceType.Mouse || !d.isPresent) continue
+      var st = d.state
+      out.push({
+        nativePath: d.nativePath,
+        isMouse: true,
+        percentage: d.percentage,
+        status: st === UPowerDeviceState.Charging || st === UPowerDeviceState.PendingCharge ? "Charging"
+          : st === UPowerDeviceState.FullyCharged ? "Full"
+          : st === UPowerDeviceState.Discharging || st === UPowerDeviceState.PendingDischarge ? "Discharging"
+          : "Unknown",
+        model: d.model
+      })
+    }
+    return out
+  }
+
   function handleOutput(text) {
-    root.reading = Model.parse(text)
+    root.reading = Model.pick(Model.parseSysfs(text), Model.fromUpower(root.upowerMice()))
     root.checkedAt = new Date()
     var result = Model.evaluate(
       { lowSent: alerts.lowSent, criticalSent: alerts.criticalSent, lastStatus: alerts.lastStatus },
@@ -106,13 +136,17 @@ BarWidget {
     if (!reader.running) reader.running = true
   }
 
-  // Globs every hidpp_battery_*: the number changes across reconnects.
+  // Reads every Logitech HID++ battery and every generic HID battery, with
+  // the relative-motion capabilities of the device's inputs so Model.js can
+  // tell a mouse from a keyboard. Globs both: the numbers change across
+  // reconnects.
   Process {
     id: reader
     command: ["sh", "-c",
-      "for d in /sys/class/power_supply/hidpp_battery_*; do " +
+      "for d in /sys/class/power_supply/hidpp_battery_* /sys/class/power_supply/hid-*-battery; do " +
       "[ -r \"$d/capacity\" ] || continue; " +
-      "printf '%s\\t%s\\t%s\\n' \"$(cat \"$d/capacity\" 2>/dev/null)\" \"$(cat \"$d/status\" 2>/dev/null)\" \"$(cat \"$d/model_name\" 2>/dev/null)\"; " +
+      "rel=; for c in \"$d\"/device/input/input*/capabilities/rel; do [ -r \"$c\" ] && rel=\"$rel$(cat \"$c\"),\"; done; " +
+      "printf '%s\\t%s\\t%s\\t%s\\t%s\\n' \"${d##*/}\" \"$rel\" \"$(cat \"$d/capacity\" 2>/dev/null)\" \"$(cat \"$d/status\" 2>/dev/null)\" \"$(cat \"$d/model_name\" 2>/dev/null)\"; " +
       "done; true"]
     stdout: StdioCollector { id: readerOut; waitForEnd: true }
     onExited: root.handleOutput(readerOut.text)
@@ -171,6 +205,7 @@ BarWidget {
           { label: strings.t("popup.charge"), value: strings.t("label").arg(Commons.I18n.formatNumber(root.reading.capacity)),
             color: root.lightColor },
           { label: strings.t("popup.status"), value: root.statusText(root.reading.status), color: Commons.Color.popups.text },
+          { label: strings.t("popup.source"), value: root.sourceText(root.reading.source), color: Commons.Color.popups.text },
           { label: strings.t("popup.updated"), value: root.checkedAt.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), Locale.ShortFormat), color: Commons.Color.popups.text }
         ] : []
         delegate: Item {

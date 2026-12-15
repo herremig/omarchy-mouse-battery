@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "herremig.mouse-battery",
   "name": "Mouse Battery",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "herremig",
   "license": "MIT",
-  "description": "Your wireless Logitech mouse's charge in the bar, read straight from the HID++ driver, with a notification when it runs low.",
+  "description": "Your wireless mouse's charge in the bar: Logitech mice through the HID++ driver, other mice through HID batteries or UPower, with a notification when it runs low.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,7 +14,7 @@
   },
   "barWidget": {
     "displayName": "Mouse Battery",
-    "description": "Shows a Logitech HID++ mouse's charge and charging state, warns once when it drops below 20% and again below 10%, and hides when no mouse is connected.",
+    "description": "Shows a wireless mouse's charge as a traffic-light icon, warns once when it drops below 20% and again below 10%, and hides when no mouse is connected. Ignores keyboards on the same receiver.",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "right"

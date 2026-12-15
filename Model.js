@@ -2,22 +2,88 @@
 
 // Thresholds live in BarWidget.qml; these are the pure rules, tested in tests/.
 
-// Parse the reader's output: one line per hidpp_battery_* device,
-// "capacity\tstatus\tmodel_name". Returns the first device with a valid
-// capacity, or null when there is none (receiver unplugged, mouse off).
-function parse(output) {
+// Where a mouse battery can come from, most specific first.
+var SOURCES = ["hidpp", "hid", "upower"]
+
+// Parse the reader's output: one line per power_supply device it found,
+// "name\trel\tcapacity\tstatus\tmodel_name", where rel is the
+// capabilities/rel of each of the device's inputs, joined by ",".
+// Returns rows; a row without a valid capacity is dropped.
+function parseSysfs(output) {
+  var rows = []
   var lines = String(output || "").split("\n")
-  for (var i = 0; i < lines.length && i < 16; i++) {
+  for (var i = 0; i < lines.length && rows.length < 16; i++) {
     var parts = lines[i].split("\t")
-    if (parts.length < 3) continue
-    var capacity = Number(parts[0])
-    if (parts[0] === "" || !isFinite(capacity)) continue
-    capacity = Math.max(0, Math.min(100, Math.round(capacity)))
-    var status = cleanStatus(parts[1])
-    var model = String(parts[2]).replace(/[\x00-\x1f\x7f<>&]/g, "").trim().slice(0, 64)
-    return { capacity: capacity, status: status, model: model || "Mouse" }
+    if (parts.length < 5) continue
+    var name = String(parts[0])
+    var source = /^hidpp_battery_\d+$/.test(name) ? "hidpp" : /^hid-[0-9A-Za-z:._-]+-battery$/.test(name) ? "hid" : ""
+    if (!source) continue
+    var capacity = cleanCapacity(parts[2])
+    if (capacity === null) continue
+    rows.push({ name: name, source: source, mouse: hasPointerMotion(parts[1]),
+                capacity: capacity, status: cleanStatus(parts[3]), model: cleanModel(parts[4]) })
   }
-  return null
+  return rows
+}
+
+// True when any input's capabilities/rel has REL_X and REL_Y: a mouse or
+// trackball moves relatively. Keyboards have no REL_X/REL_Y; tablets,
+// touchscreens and touchpads report absolute positions instead.
+// capabilities/rel is hex words, most significant first: "1943" or "0 1943".
+function hasPointerMotion(relList) {
+  var inputs = String(relList || "").split(",")
+  for (var i = 0; i < inputs.length; i++) {
+    var words = inputs[i].trim().split(/\s+/)
+    var last = words[words.length - 1]
+    if (!/^[0-9a-fA-F]{1,16}$/.test(last)) continue
+    if ((parseInt(last.slice(-2), 16) & 3) === 3) return true
+  }
+  return false
+}
+
+// Rows from UPower devices, already reduced by the widget to plain objects
+// { nativePath, isMouse, percentage (0-1), status, model }.
+function fromUpower(devices) {
+  var rows = []
+  for (var i = 0; i < (devices || []).length && rows.length < 16; i++) {
+    var d = devices[i]
+    if (!d || !d.isMouse) continue
+    var capacity = cleanCapacity(Number(d.percentage) * 100)
+    if (capacity === null) continue
+    var path = String(d.nativePath || "")
+    rows.push({ name: path.slice(path.lastIndexOf("/") + 1), source: "upower", mouse: true,
+                capacity: capacity, status: cleanStatus(d.status), model: cleanModel(d.model) })
+  }
+  return rows
+}
+
+// The mouse to show: the first mouse among the sysfs rows (Logitech HID++
+// before generic HID), else UPower's, skipping a UPower device that is one
+// of the sysfs ones. Non-mice (a Logitech keyboard on the same receiver, a
+// stylus) never count. null when there is no mouse.
+function pick(sysfsRows, upowerRows) {
+  var seen = {}
+  var all = (sysfsRows || []).slice()
+  for (var i = 0; i < all.length; i++) seen[all[i].name] = true
+  for (var j = 0; j < (upowerRows || []).length; j++) if (!seen[upowerRows[j].name]) all.push(upowerRows[j])
+  var best = null
+  for (var k = 0; k < all.length; k++) {
+    var row = all[k]
+    if (!row.mouse) continue
+    if (!best || SOURCES.indexOf(row.source) < SOURCES.indexOf(best.source)) best = row
+  }
+  return best
+}
+
+function cleanCapacity(value) {
+  if (value === "" || value === null || value === undefined) return null
+  var n = Number(value)
+  if (!isFinite(n)) return null
+  return Math.max(0, Math.min(100, Math.round(n)))
+}
+
+function cleanModel(value) {
+  return String(value || "").replace(/[\x00-\x1f\x7f<>&]/g, "").trim().slice(0, 64) || "Mouse"
 }
 
 function cleanStatus(value) {

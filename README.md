@@ -1,15 +1,38 @@
 # Mouse Battery
 
-**Your wireless Logitech mouse's charge in the Omarchy bar.** A mouse icon
+**Your wireless mouse's charge in the Omarchy bar.** A mouse icon
 coloured like a traffic light, with a warning before it runs flat.
 
 ![Mouse Battery: the mouse icon in amber with a charging bolt](preview.png)
 
-Many Logitech mice on a USB receiver (Lightspeed or Unifying) never show up
-in `upower`, so battery widgets built on it can't see them. The kernel's
-`hid-logitech-hidpp` driver still reports their charge in
+Many Logitech mice on a USB receiver (Lightspeed, Unifying or Bolt) never
+show up in `upower`, so battery widgets built on it can't see them. The
+kernel's `hid-logitech-hidpp` driver still reports their charge in
 `/sys/class/power_supply/hidpp_battery_*`, and Mouse Battery reads it from
 there. Built and tested with a G305 X SUPERLIGHT.
+
+## Which mice work
+
+It looks in three places, in this order, and shows the first mouse it finds:
+
+| Source | Covers |
+| --- | --- |
+| Logitech HID++ (`hidpp_battery_*`) | most Logitech wireless mice, on a receiver and some over Bluetooth |
+| HID battery (`hid-*-battery`) | mice whose HID reports include a battery level, often over Bluetooth |
+| UPower | Bluetooth mice that report their battery through BlueZ |
+
+Click the widget to see which source a reading came from.
+
+Only mice count. A device counts as a mouse only if its input reports
+relative X/Y motion. A Logitech keyboard on the same receiver, a stylus or a
+touchpad also has a battery but doesn't move that way, so it is never shown
+in the mouse's place.
+
+What won't work: gaming mice that report their battery only through the
+vendor's own protocol (most Razer, Corsair and SteelSeries mice; Razer
+needs OpenRazer), and cheap 2.4 GHz mice that never send a battery level.
+To check a mouse, look for it in `ls /sys/class/power_supply/` or
+`upower -e`.
 
 ## What it shows
 
@@ -25,8 +48,8 @@ there. Built and tested with a G305 X SUPERLIGHT.
   Hover for the exact percentage.
 - **No mouse:** if the receiver is unplugged or the mouse is off, the widget
   hides itself.
-- **Click** for a card with the model, charge, status and the time of the
-  last check. **Right-click** to check right away.
+- **Click** for a card with the model, charge, status, source and the time
+  of the last check. **Right-click** to check right away.
 
 ## Notifications
 
@@ -48,8 +71,7 @@ omarchy plugin add https://github.com/herremig/omarchy-mouse-battery.git --enabl
 omarchy bar put herremig.mouse-battery --section right
 ```
 
-Needs a mouse that the `hid-logitech-hidpp` driver handles. Check with
-`ls /sys/class/power_supply/hidpp_battery_*`. Optional: `node` to run the
+Needs a mouse from [Which mice work](#which-mice-work). Optional: `node` to run the
 tests.
 
 ## Settings
@@ -68,9 +90,12 @@ At the top of [`BarWidget.qml`](BarWidget.qml):
 ## How it works
 
 Once a minute the widget runs a fixed `sh` snippet that reads `capacity`,
-`status` and `model_name` from every `hidpp_battery_*` device. The number
-can change after a reconnect, so it's never hard-coded. The rules for
-parsing, traffic-light colours and alerts are in [`Model.js`](Model.js). The model
+`status` and `model_name` from every `hidpp_battery_*` and `hid-*-battery`
+device, together with the `capabilities/rel` of each device's inputs. The
+numbers can change after a reconnect, so they're never hard-coded. It then
+adds UPower's devices of type Mouse, skipping any it already read from
+sysfs. The rules for picking the mouse, parsing, traffic-light colours and
+alerts are in [`Model.js`](Model.js). The model
 name is trimmed and stripped of markup before it's shown or sent in a
 notification. The colours are read from the current theme's
 `colors.toml` and follow theme changes, falling back to the shell's own

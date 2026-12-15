@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const src = readFileSync(new URL("../Model.js", import.meta.url), "utf8").replace(".pragma library", "");
-const M = new Function(src + "; return { parse, isCharging, light, evaluate, parseThemeColors };")();
+const M = new Function(src + "; return { parseSysfs, hasPointerMotion, fromUpower, pick, isCharging, light, evaluate, parseThemeColors };")();
 const cfg = { low: 20, critical: 10, rearmMargin: 2, notifyFull: true };
 const r = (capacity, status = "Discharging") => ({ capacity, status, model: "G305" });
 
@@ -13,13 +13,49 @@ function run(seq) {
   return sent;
 }
 
-test("parse picks the first valid device and returns null with none", () => {
-  assert.equal(M.parse(""), null);
-  assert.equal(M.parse("\tDischarging\tX\n"), null);
-  assert.deepEqual(M.parse("23\tCharging\tG305 X SUPERLIGHT\n"), { capacity: 23, status: "Charging", model: "G305 X SUPERLIGHT" });
-  assert.equal(M.parse("150\tWeird\t<img src=x>\n").capacity, 100);
-  assert.equal(M.parse("50\tWeird\t<img src=x>\n").status, "Unknown");
-  assert.equal(M.parse("50\tFull\t<img src=x>\n").model, "img src=x");
+const pickFrom = (out, up = []) => M.pick(M.parseSysfs(out), M.fromUpower(up));
+const G305 = "hidpp_battery_0\t1943,\t23\tCharging\tG305 X SUPERLIGHT\n";
+const KEYBOARD = "hidpp_battery_1\t0,\t80\tDischarging\tMX Keys\n";
+
+test("parse reads hidpp and hid batteries, cleans values, drops bad rows", () => {
+  assert.deepEqual(M.parseSysfs(""), []);
+  assert.deepEqual(M.parseSysfs("hidpp_battery_0\t1943,\t\tDischarging\tX\n"), []);
+  assert.deepEqual(M.parseSysfs("BAT0\t\t50\tDischarging\tLaptop\n"), []);
+  assert.deepEqual(M.parseSysfs(G305), [{ name: "hidpp_battery_0", source: "hidpp", mouse: true, capacity: 23, status: "Charging", model: "G305 X SUPERLIGHT" }]);
+  const odd = M.parseSysfs("hid-aa:bb:cc:dd:ee:ff-battery\t3,\t150\tWeird\t<img src=x>\n")[0];
+  assert.equal(odd.source, "hid"); assert.equal(odd.capacity, 100); assert.equal(odd.status, "Unknown"); assert.equal(odd.model, "img src=x");
+});
+
+test("pointer motion needs REL_X and REL_Y on some input", () => {
+  assert.equal(M.hasPointerMotion("1943,"), true);           // G305
+  assert.equal(M.hasPointerMotion("0 1943,"), true);         // multi-word
+  assert.equal(M.hasPointerMotion("0,1903,"), true);         // second input is the mouse
+  assert.equal(M.hasPointerMotion("0,"), false);             // keyboard
+  assert.equal(M.hasPointerMotion("1040,"), false);          // wheel only
+  assert.equal(M.hasPointerMotion(""), false);               // no inputs (stylus, absolute)
+});
+
+test("a Logitech keyboard on the same receiver never wins", () => {
+  assert.equal(pickFrom(KEYBOARD + G305).model, "G305 X SUPERLIGHT");
+  assert.equal(pickFrom(KEYBOARD), null);
+});
+
+test("hidpp wins over a generic HID mouse, which wins over UPower", () => {
+  const hid = "hid-11:22:33:44:55:66-battery\t103,\t70\tDischarging\tBT Mouse\n";
+  const up = [{ nativePath: "/org/bluez/hci0/dev_AA", isMouse: true, percentage: 0.5, status: "Discharging", model: "UP Mouse" }];
+  assert.equal(pickFrom(hid + G305, up).source, "hidpp");
+  assert.equal(pickFrom(hid, up).source, "hid");
+  const u = pickFrom("", up);
+  assert.equal(u.source, "upower"); assert.equal(u.capacity, 50); assert.equal(u.model, "UP Mouse");
+});
+
+test("UPower: only mice, and not one already read from sysfs", () => {
+  assert.equal(pickFrom("", [{ nativePath: "x", isMouse: false, percentage: 0.5, model: "Kbd" }]), null);
+  assert.equal(pickFrom("", [{ nativePath: "x", isMouse: true, percentage: NaN, model: "M" }]), null);
+  const keyboardSysfs = "hidpp_battery_1\t0,\t80\tDischarging\tMX Keys\n";
+  // Same device in both: sysfs says not a mouse, so UPower's copy is skipped too.
+  assert.equal(pickFrom(keyboardSysfs, [{ nativePath: "/sys/x/hidpp_battery_1", isMouse: true, percentage: 0.8 }]), null);
+  assert.equal(pickFrom("", [{ nativePath: "/org/bluez/dev", isMouse: true, percentage: 1, model: "" }]).model, "Mouse");
 });
 
 test("traffic light: green from 50, amber 20-49, red below 20", () => {

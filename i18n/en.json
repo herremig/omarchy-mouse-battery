@@ -15,5 +15,9 @@
   "notify.critical.title": "Mouse battery critical",
   "notify.critical.body": "%1 is at %2%. Charge it now.",
   "notify.full.title": "Mouse charged",
-  "notify.full.body": "%1 is fully charged."
+  "notify.full.body": "%1 is fully charged.",
+  "popup.source": "Source",
+  "source.hidpp": "Logitech HID++",
+  "source.hid": "HID battery",
+  "source.upower": "UPower"
 }
