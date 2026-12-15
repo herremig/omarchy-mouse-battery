@@ -36,20 +36,34 @@ To check a mouse, look for it in `ls /sys/class/power_supply/` or
 
 ## What it shows
 
-- **Bar:** a mouse icon, with a lightning bolt while the mouse charges. Its
-  colour shows the charge, using your theme's green, yellow and red:
+### In the bar
 
-  | Colour | Charge | Meaning |
-  | --- | --- | --- |
-  | green | 50–100% | plenty left |
-  | amber | 20–49% | charge it when convenient |
-  | red | below 20% | charge it soon; the low alert has fired |
+A mouse icon whose colour shows the charge, using your theme's green, yellow
+and red. A lightning bolt appears beside it while the mouse charges, in
+whichever colour fits the charge.
 
-  Hover for the exact percentage.
-- **No mouse:** if the receiver is unplugged or the mouse is off, the widget
-  hides itself.
-- **Click** for a card with the model, charge, status, source and the time
-  of the last check. **Right-click** to check right away.
+![The mouse icon in green (50–100%), amber (20–49%) and red (below 20%), and amber with a lightning bolt while charging](docs/colours.png)
+
+| Colour | Charge | Meaning |
+| --- | --- | --- |
+| green | 50–100% | plenty left |
+| amber | 20–49% | charge it when convenient |
+| red | below 20% | charge it soon; the low alert has fired |
+
+Hover for the exact percentage. If the receiver is unplugged or the mouse is
+off, the widget hides itself.
+
+### On click
+
+Click the icon for a card with the model, the charge (in the same colour as
+the icon), the status, which [source](#which-mice-work) the reading came
+from, and the time of the last check. Click anywhere else to close it.
+Right-click the icon to check right away.
+
+![The card under the icon: G305 X SUPERLIGHT, charge 45%, status Charging, source Logitech HID++, checked 11:30 AM](docs/popup.png)
+
+The colours follow your theme, so they will look different from these with
+another theme.
 
 ## Notifications
 
