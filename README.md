@@ -88,6 +88,14 @@ omarchy bar put herremig.mouse-battery --section right
 Needs a mouse from [Which mice work](#which-mice-work). Optional: `node` to run the
 tests.
 
+## Uninstall
+
+```bash
+omarchy plugin remove herremig.mouse-battery
+```
+
+It leaves nothing behind: it writes no files.
+
 ## Settings
 
 At the top of [`BarWidget.qml`](BarWidget.qml):
