@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const src = readFileSync(new URL("../Model.js", import.meta.url), "utf8").replace(".pragma library", "");
-const M = new Function(src + "; return { parse, isCharging, level, evaluate };")();
+const M = new Function(src + "; return { parse, isCharging, light, evaluate, parseThemeColors };")();
 const cfg = { low: 20, critical: 10, rearmMargin: 2, notifyFull: true };
 const r = (capacity, status = "Discharging") => ({ capacity, status, model: "G305" });
 
@@ -22,11 +22,18 @@ test("parse picks the first valid device and returns null with none", () => {
   assert.equal(M.parse("50\tFull\t<img src=x>\n").model, "img src=x");
 });
 
-test("levels use strict below", () => {
-  assert.equal(M.level(20, 20, 10), "ok");
-  assert.equal(M.level(19, 20, 10), "low");
-  assert.equal(M.level(10, 20, 10), "low");
-  assert.equal(M.level(9, 20, 10), "critical");
+test("traffic light: green from 50, amber 20-49, red below 20", () => {
+  assert.equal(M.light(100, 50, 20), "green");
+  assert.equal(M.light(50, 50, 20), "green");
+  assert.equal(M.light(49, 50, 20), "amber");
+  assert.equal(M.light(20, 50, 20), "amber");
+  assert.equal(M.light(19, 50, 20), "red");
+  assert.equal(M.light(0, 50, 20), "red");
+});
+
+test("theme colours: only valid named hex colours", () => {
+  assert.deepEqual(M.parseThemeColors('green = "#9ece6a"\nred = "#f7768e"\nyellow = "nope"\nblue = "#7aa2f7"\n'),
+    { green: "#9ece6a", red: "#f7768e" });
 });
 
 test("each alert fires once per drop", () => {

@@ -1,9 +1,9 @@
 # Mouse Battery
 
 **Your wireless Logitech mouse's charge in the Omarchy bar.** A mouse icon
-and the charge percentage, with a warning before it runs flat.
+coloured like a traffic light, with a warning before it runs flat.
 
-![Mouse Battery: the mouse icon, a charging bolt and 24%](preview.png)
+![Mouse Battery: the mouse icon in amber with a charging bolt](preview.png)
 
 Many Logitech mice on a USB receiver (Lightspeed or Unifying) never show up
 in `upower`, so battery widgets built on it can't see them. The kernel's
@@ -13,8 +13,16 @@ there. Built and tested with a G305 X SUPERLIGHT.
 
 ## What it shows
 
-- **Bar:** the charge, with a lightning bolt while the mouse charges. It turns
-  the theme's warning colour below 20% and its critical colour below 10%.
+- **Bar:** a mouse icon, with a lightning bolt while the mouse charges. Its
+  colour shows the charge, using your theme's green, yellow and red:
+
+  | Colour | Charge | Meaning |
+  | --- | --- | --- |
+  | green | 50–100% | plenty left |
+  | amber | 20–49% | charge it when convenient |
+  | red | below 20% | charge it soon; the low alert has fired |
+
+  Hover for the exact percentage.
 - **No mouse:** if the receiver is unplugged or the mouse is off, the widget
   hides itself.
 - **Click** for a card with the model, charge, status and the time of the
@@ -50,8 +58,9 @@ At the top of [`BarWidget.qml`](BarWidget.qml):
 
 | Setting | Default | |
 | --- | --- | --- |
-| `lowThreshold` | 20 | warning colour and notification below this % |
-| `criticalThreshold` | 10 | critical colour and notification below this % |
+| `greenFrom` | 50 | icon is green at or above this % |
+| `lowThreshold` | 20 | icon turns red and the low notification fires below this % |
+| `criticalThreshold` | 10 | critical notification below this % |
 | `rearmMargin` | 2 | how far back above a threshold before its alert can repeat |
 | `notifyWhenFull` | true | notify once when charging finishes |
 | `pollSeconds` | 60 | how often to read the charge |
@@ -61,9 +70,11 @@ At the top of [`BarWidget.qml`](BarWidget.qml):
 Once a minute the widget runs a fixed `sh` snippet that reads `capacity`,
 `status` and `model_name` from every `hidpp_battery_*` device. The number
 can change after a reconnect, so it's never hard-coded. The rules for
-parsing, colour levels and alerts are in [`Model.js`](Model.js). The model
+parsing, traffic-light colours and alerts are in [`Model.js`](Model.js). The model
 name is trimmed and stripped of markup before it's shown or sent in a
-notification. Everything is drawn as plain text, notifications go to
+notification. The colours are read from the current theme's
+`colors.toml` and follow theme changes, falling back to the shell's own
+accent, warning and urgent colours. Everything is drawn as plain text, notifications go to
 `notify-send` as arguments (never through a shell), and the plugin makes
 no network requests.
 

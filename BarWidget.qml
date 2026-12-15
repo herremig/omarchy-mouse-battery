@@ -11,8 +11,9 @@ BarWidget {
   moduleName: "herremig.mouse-battery"
 
   // ---- Settings: change these to taste ------------------------------------
-  readonly property int lowThreshold: 20        // warning colour + notification below this %
-  readonly property int criticalThreshold: 10   // critical colour + critical notification below this %
+  readonly property int greenFrom: 50           // icon is green at or above this %
+  readonly property int lowThreshold: 20        // icon turns red + notification below this % (amber in between)
+  readonly property int criticalThreshold: 10   // critical notification below this %
   readonly property int rearmMargin: 2          // alerts re-arm once the charge is this far back above a threshold
   readonly property bool notifyWhenFull: true   // one notification when charging finishes
   readonly property int pollSeconds: 60
@@ -28,7 +29,28 @@ BarWidget {
 
   readonly property bool connected: reading !== null
   readonly property bool charging: connected && Model.isCharging(reading.status)
-  readonly property string chargeLevel: connected ? Model.level(reading.capacity, lowThreshold, criticalThreshold) : "ok"
+  readonly property string light: connected ? Model.light(reading.capacity, greenFrom, lowThreshold) : "green"
+
+  // Traffic-light colours from the current theme's colors.toml, falling back
+  // to the shell's accent, warning and urgent colours; they follow theme changes.
+  property var themePalette: ({})
+  readonly property color lightColor: light === "red" ? (themePalette.red || Commons.Color.urgent)
+    : light === "amber" ? (themePalette.yellow || Commons.Color.warning)
+    : (themePalette.green || Commons.Color.accent)
+
+  FileView {
+    id: themeColors
+    path: Commons.Color.currentThemePath + "/colors.toml"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.themePalette = Model.parseThemeColors(text())
+    onLoadFailed: root.themePalette = ({})
+  }
+  Connections {
+    target: Commons.Color
+    function onAccentChanged() { themeColors.reload() }
+  }
 
   // Hidden, not an error, when there is no mouse.
   visible: connected
@@ -108,12 +130,9 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.connected
-      ? (root.charging ? "\u{F037D}\u{F140B}" : "\u{F037D}") + " " + strings.t("label").arg(Commons.I18n.formatNumber(root.reading.capacity))
-      : ""
-    foreground: root.chargeLevel === "critical" ? Commons.Color.urgent
-      : root.chargeLevel === "low" ? Commons.Color.warning
-      : (root.bar ? root.bar.barForeground : Commons.Color.foreground)
+    // Icon only: the colour tells the charge, the tooltip and card the number.
+    text: root.connected ? (root.charging ? "\u{F037D}\u{F140B}" : "\u{F037D}") : ""
+    foreground: root.lightColor
     tooltipText: !root.connected || root.popupOpen ? ""
       : (root.charging ? strings.t("tooltip.charging") : strings.t("tooltip"))
           .arg(root.reading.model).arg(Commons.I18n.formatNumber(root.reading.capacity))
@@ -150,7 +169,7 @@ BarWidget {
       Repeater {
         model: root.connected ? [
           { label: strings.t("popup.charge"), value: strings.t("label").arg(Commons.I18n.formatNumber(root.reading.capacity)),
-            color: root.chargeLevel === "critical" ? Commons.Color.urgent : root.chargeLevel === "low" ? Commons.Color.warning : Commons.Color.popups.text },
+            color: root.lightColor },
           { label: strings.t("popup.status"), value: root.statusText(root.reading.status), color: Commons.Color.popups.text },
           { label: strings.t("popup.updated"), value: root.checkedAt.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), Locale.ShortFormat), color: Commons.Color.popups.text }
         ] : []
